@@ -2517,12 +2517,19 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 
 // ---- Infobugs: configuracion incorporada en el programa (ver carpeta infobugs/) ----
 /// Variante elegida al compilar con la variable de entorno INFOBUGS_VARIANTE
-/// ("soporte" por defecto, o "contrato").
+/// ("soporte" por defecto, "contrato" o "tienda").
 pub fn infobugs_variante() -> &'static str {
     match option_env!("INFOBUGS_VARIANTE") {
         Some("contrato") => "contrato",
+        Some("tienda") => "tienda",
         _ => "soporte",
     }
+}
+
+/// La variante "tienda" (Microsoft Store) usa la configuracion de soporte, pero nunca pide
+/// permisos de administrador ni instala controladores: la Store no lo permite.
+pub fn infobugs_es_tienda() -> bool {
+    infobugs_variante() == "tienda"
 }
 
 fn infobugs_config_json() -> &'static str {

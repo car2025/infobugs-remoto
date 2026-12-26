@@ -21,6 +21,12 @@ Pestaña **Releases**, en la publicación **Infobugs para Windows (ultima compil
 
 Para compilar a mano: pestaña **Actions**, luego **Compilar Infobugs para Windows** y **Run workflow**.
 
+## Versión para Microsoft Store (en prueba)
+
+La carpeta `infobugs/tienda/` arma un paquete MSIX con la configuración de Soporte. Se diferencia en que no pide
+permisos de administrador ni incluye controladores, porque la Store no lo permite: cuando Windows pide permiso,
+el cliente responde en su equipo. La compila la acción **Infobugs para Microsoft Store (prueba)** y no se publica sola.
+
 ## Reglas para no romper nada
 
 - Las comillas y las comas de los archivos .json son obligatorias. Si la compilación falla, revisa que no falte ninguna.
