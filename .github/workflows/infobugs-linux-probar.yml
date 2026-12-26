@@ -5,6 +5,11 @@ name: Probar Infobugs para Linux
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches: [claude/project-thread-0lml12]
+    paths:
+      - "infobugs/linux/probar.sh"
+      - ".github/workflows/infobugs-linux-probar.yml"
 
 permissions:
   contents: write
@@ -34,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y xvfb openbox imagemagick xdotool x11-xserver-utils dbus-x11 xterm
+          sudo apt-get install -y xvfb openbox imagemagick xdotool x11-xserver-utils dbus-x11 tesseract-ocr
           gh release download "$ETIQUETA" --repo "${{ github.repository }}" --dir bajada
           curl -fsSL -o bajada/tecnico.deb https://github.com/rustdesk/rustdesk/releases/download/1.5.5/rustdesk-1.5.5-x86_64.deb
           sudo apt-get install -y ./bajada/tecnico.deb

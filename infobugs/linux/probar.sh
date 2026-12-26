@@ -17,11 +17,19 @@ sleep 2
 DISPLAY=:91 openbox & DISPLAY=:92 openbox &
 DISPLAY=:91 xsetroot -solid '#336699'
 
+# El programa no pide permiso hasta que haya una sesion de escritorio iniciada, y los equipos de
+# GitHub no tienen una: se abre una sesion real de logind para este usuario.
+sudo systemd-run --quiet --unit=sesion-prueba -p PAMName=login -p User="$(id -un)" \
+  -E XDG_SESSION_TYPE=x11 -E XDG_SESSION_CLASS=user -E XDG_SEAT=seat0 -E XDG_VTNR=1 sleep infinity
+sleep 2
+loginctl list-sessions
+
 DISPLAY=:91 dbus-run-session -- $infobugs > "$capturas/cliente.log" 2>&1 &
 for _ in $(seq 40); do
   sleep 2
   grep -q '^key_confirmed = true' "$HOME/.config/infobugs/Infobugs.toml" 2>/dev/null && break
 done
+sleep 8
 pantalla :91 1-inicio
 grep -q '^key_confirmed = true' "$HOME/.config/infobugs/Infobugs.toml" || falla "Infobugs no se registro en el servidor"
 echo "Registrado en el servidor de Infobugs"
@@ -46,3 +54,26 @@ pantalla :91 2-solicitud
 pantalla :92 2-tecnico
 [ -n "$ventana" ] || falla "No aparecio la solicitud de conexion"
 echo "Aparecio la solicitud de conexion"
+
+# Busca el boton "Permitir" leyendo la captura y lo pulsa.
+convert "$capturas/2-solicitud.png" -resize 300% /tmp/ocr.png
+boton=$(tesseract /tmp/ocr.png - --psm 11 tsv 2>/dev/null |
+  awk -F'\t' '$12 ~ /^Permitir/ {print int(($7+$9/2)/3), int(($8+$10/2)/3); exit}')
+[ -n "$boton" ] || falla "No se encontro el boton Permitir"
+DISPLAY=:91 xdotool mousemove $boton sleep 0.5 click 1
+sleep 12
+DISPLAY=:91 xdotool mousemove 5 5
+pantalla :91 3-conectado
+pantalla :92 3-tecnico
+
+# El fondo del cliente es azul: si el tecnico lo ve, la imagen llega.
+azul=$(convert "$capturas/3-tecnico.png" -crop 60x60+150+600 -resize 1x1! -format '%[fx:int(255*b)]' info:)
+[ "$azul" -gt 100 ] || falla "El tecnico no ve la pantalla del cliente (azul=$azul)"
+echo "El tecnico ve la pantalla del cliente"
+
+for x in 300 340 380 420; do DISPLAY=:92 xdotool mousemove $x 500; sleep 0.5; done
+sleep 1
+raton=$(DISPLAY=:91 xdotool getmouselocation)
+echo "Raton del cliente: $raton"
+[[ "$raton" == "x:5 y:5 "* ]] && falla "El tecnico no pudo mover el raton del cliente"
+echo "El tecnico controla el raton del cliente. Prueba completa."
