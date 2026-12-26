@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Infobugs Soporte
+GenericName=Soporte remoto
+Comment=Recibe ayuda remota de un técnico de Infobugs
+Exec=infobugs %u
+Icon=infobugs
+Terminal=false
+Type=Application
+StartupNotify=true
+Categories=Network;RemoteAccess;GTK;
+Keywords=soporte;remoto;ayuda;asistencia;infobugs;
+StartupWMClass=infobugs

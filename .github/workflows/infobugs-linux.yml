@@ -1,0 +1,198 @@
+# Compila Infobugs Soporte para Linux de 64 bits: un .deb (Ubuntu, Debian, Mint) y un AppImage
+# (otras distribuciones). Se ejecuta a mano desde la pestana Actions > "Compilar Infobugs para
+# Linux" > Run workflow, o solo al guardar cambios en la carpeta infobugs/.
+name: Compilar Infobugs para Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [infobugs, claude/project-thread-0lml12]
+    paths:
+      - "infobugs/**"
+      - "!infobugs/linux/probar.sh"
+      - "!infobugs/**.md"
+      - "src/**"
+      - "flutter/linux/**"
+      - ".github/workflows/infobugs-linux.yml"
+
+permissions:
+  contents: write
+
+env:
+  RUST_VERSION: "1.75.0"
+  RUST_SHA256: "473978b6f8ff216389f9e89315211c6b683cf95a966196e7914b46e8cf0d74f6"
+  FLUTTER_VERSION: "3.24.5"
+  FLUTTER_SHA256: "a7c82f551a9eae018e078f6bb186171e5a77920d35a3d75a61d9a593d0a9e4ae"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  # Las compilaciones de otras ramas se publican aparte, como prueba.
+  ETIQUETA: ${{ github.ref_name == 'infobugs' && 'ultima-linux' || 'linux-prueba' }}
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  deb:
+    name: Paquete .deb
+    needs: [generate-bridge]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Maximize build space
+        run: |
+          sudo rm -rf /opt/ghc /usr/local/lib/android /usr/share/dotnet
+          sudo apt-get update -y
+          sudo apt-get install -y nasm libva-dev
+
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@49819abfb41bd9b44fb781159c033dba90353a7c # v1.0
+        with:
+          swap-size-gb: 12
+
+      - name: Disable rust bridge build
+        run: sed -i 's/\["cdylib", "staticlib", "rlib"\]/["cdylib"]/g' Cargo.toml
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: /opt/artifacts/vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_BINARY_SOURCES: clear
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --triplet x64-linux --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do echo "$_1:"; cat "$_1"; done
+            exit 1
+          fi
+
+      # Ubuntu 18.04 para que el programa funcione tambien en distribuciones antiguas.
+      - name: Build
+        run: |
+          cat > "$RUNNER_TEMP/compilar.sh" <<'FIN'
+          set -exo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -y
+          apt-get install -y ca-certificates tree build-essential clang cmake curl gcc git g++ libayatana-appindicator3-dev libasound2-dev libclang-10-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgtk-3-dev libpulse-dev libva-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxdo-dev libxfixes-dev llvm-10-dev nasm ninja-build pkg-config tree python3 rpm unzip wget xz-utils libssl-dev
+          apt-get remove -y libopus-dev || true
+          git config --global --add safe.directory "*"
+
+          cd /opt
+          wget -nv -O rust.tar.gz "https://static.rust-lang.org/dist/rust-${RUST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$RUST_SHA256  rust.tar.gz" | sha256sum -c -
+          tar -xzf rust.tar.gz && rm rust.tar.gz
+          "./rust-${RUST_VERSION}-x86_64-unknown-linux-gnu/install.sh" > /dev/null
+
+          wget -nv -O flutter.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "$FLUTTER_SHA256  flutter.tar.xz" | sha256sum -c -
+          tar -xf flutter.tar.xz && rm flutter.tar.xz
+          export PATH=/opt/flutter/bin:$PATH
+          cd /opt/flutter
+          git apply /workspace/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+          cd /workspace
+          # Sin la captura DRM: solo la usa el servicio del sistema, que Infobugs Soporte no instala.
+          cargo build --locked --lib --features hwcodec,flutter,unix-file-copy-paste --release
+          rm -rf target/release/deps target/release/build
+          (cd flutter && flutter pub get --enforce-lockfile)
+          CARGO_INCREMENTAL=0 DEB_ARCH=amd64 python3 ./build.py --flutter --skip-cargo --no-drm
+          FIN
+          docker run --rm -v "$PWD:/workspace" -v /opt/artifacts:/opt/artifacts \
+            -v "$RUNNER_TEMP/compilar.sh:/compilar.sh:ro" \
+            -e VCPKG_ROOT=/opt/artifacts/vcpkg -e INFOBUGS_VARIANTE=soporte \
+            -e RUST_VERSION -e RUST_SHA256 -e FLUTTER_VERSION -e FLUTTER_SHA256 \
+            ubuntu:18.04 bash /compilar.sh
+          sudo chown -R "$(id -u):$(id -g)" .
+
+      - name: Empaquetar con el nombre de Infobugs
+        run: |
+          infobugs/linux/empaquetar.sh rustdesk-*.deb SalidaInfobugs/Infobugs-Soporte.deb
+          dpkg-deb -I SalidaInfobugs/Infobugs-Soporte.deb
+          dpkg-deb -c SalidaInfobugs/Infobugs-Soporte.deb | grep -v flutter_assets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: infobugs-linux-deb
+          path: ./SalidaInfobugs
+          if-no-files-found: error
+
+  appimage:
+    name: AppImage
+    needs: [deb]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: infobugs-linux-deb
+          path: ./salida
+
+      - name: Build appimage package
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libarchive-tools libfuse2
+          sudo pip3 install "setuptools_scm<10"
+          sudo pip3 install git+https://github.com/rustdesk-org/appimage-builder.git@4ea36c95c6f3e29ff3c35807c1651ba353302f21
+          cp salida/Infobugs-Soporte.deb appimage/infobugs.deb
+          cd appimage
+          # Misma receta de RustDesk, con el nombre de Infobugs.
+          sed 's/rustdesk/infobugs/g; s/update-information: guess/update-information: None/' AppImageBuilder-x86_64.yml > infobugs.yml
+          ./build-apprun.sh x86_64
+          sudo appimage-builder --skip-tests --recipe ./infobugs.yml
+          cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-x86_64
+          ls -l *.AppImage
+          mkdir -p ../SalidaInfobugs
+          mv infobugs-*.AppImage ../SalidaInfobugs/Infobugs-Soporte.AppImage
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: infobugs-linux-appimage
+          path: ./SalidaInfobugs
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar version
+    needs: [appimage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: infobugs-linux-*
+          merge-multiple: true
+          path: ./salida
+      - name: Borrar la publicacion anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete "$ETIQUETA" --repo "${{ github.repository }}" --yes --cleanup-tag || true
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ env.ETIQUETA }}
+          target_commitish: ${{ github.sha }}
+          name: Infobugs para Linux (${{ env.ETIQUETA == 'ultima-linux' && 'ultima compilacion' || 'prueba' }})
+          prerelease: true
+          files: ./salida/*
+
+  probar:
+    needs: [publicar]
+    uses: ./.github/workflows/infobugs-linux-probar.yml

@@ -21,6 +21,15 @@ Pestaña **Releases**, en la publicación **Infobugs para Windows (ultima compil
 
 Para compilar a mano: pestaña **Actions**, luego **Compilar Infobugs para Windows** y **Run workflow**.
 
+## Versión para Linux
+
+La acción **Compilar Infobugs para Linux** genera la versión **Soporte** para equipos de 64 bits:
+- `Infobugs-Soporte.deb`: Ubuntu, Debian y Mint. Se instala y aparece en el menú como **Infobugs Soporte**.
+- `Infobugs-Soporte.AppImage`: las demás distribuciones. Se abre sin instalar (antes hay que marcarlo como ejecutable).
+
+Usa los mismos `textos.json` y `config_soporte.json`. No instala ningún servicio: el equipo solo recibe ayuda mientras Infobugs está abierto.
+La carpeta `infobugs/linux/` tiene el armado del paquete y la prueba automática de conexión.
+
 ## Reglas para no romper nada
 
 - Las comillas y las comas de los archivos .json son obligatorias. Si la compilación falla, revisa que no falte ninguna.

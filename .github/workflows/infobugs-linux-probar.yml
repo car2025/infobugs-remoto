@@ -1,0 +1,60 @@
+# Instala los archivos publicados de Infobugs para Linux y prueba una conexion real con un
+# RustDesk normal a traves del servidor de Infobugs.
+name: Probar Infobugs para Linux
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: ${{ github.ref_name == 'infobugs' && 'ultima-linux' || 'linux-prueba' }}
+
+jobs:
+  probar:
+    name: ${{ matrix.formato }} en ${{ matrix.sistema }}
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sistema: ubuntu-22.04, formato: deb }
+          - { sistema: ubuntu-24.04, formato: deb }
+          - { sistema: ubuntu-24.04, formato: AppImage }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Instalar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y xvfb openbox imagemagick xdotool x11-xserver-utils dbus-x11 xterm
+          gh release download "$ETIQUETA" --repo "${{ github.repository }}" --dir bajada
+          curl -fsSL -o bajada/tecnico.deb https://github.com/rustdesk/rustdesk/releases/download/1.5.5/rustdesk-1.5.5-x86_64.deb
+          sudo apt-get install -y ./bajada/tecnico.deb
+          sudo systemctl disable --now rustdesk || true
+          if [ "${{ matrix.formato }}" = deb ]; then
+            sudo apt-get install -y ./bajada/Infobugs-Soporte.deb
+          else
+            sudo apt-get install -y libfuse2t64
+            chmod +x bajada/Infobugs-Soporte.AppImage
+          fi
+
+      - name: Probar conexion
+        run: |
+          if [ "${{ matrix.formato }}" = deb ]; then programa=infobugs; else programa=$PWD/bajada/Infobugs-Soporte.AppImage; fi
+          infobugs/linux/probar.sh "$programa" capturas
+
+      - name: Publicar capturas
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf "capturas-${{ matrix.formato }}-${{ matrix.sistema }}.tar.gz" capturas
+          gh release upload "$ETIQUETA" --repo "${{ github.repository }}" --clobber capturas-*.tar.gz
