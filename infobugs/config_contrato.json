@@ -1,0 +1,27 @@
+{
+  "_LEEME": "Version CONTRATO (equipos con mantencion). Al abrirlo muestra la pantalla de instalacion; queda instalado como servicio y arranca con Windows. El tecnico define una contrasena permanente unica por equipo en la primera atencion. Las claves que empiezan con _ son comentarios.",
+  "app-name": "Infobugs",
+  "conn-type": "incoming",
+  "disable-tcp-listen": "Y",
+  "override-settings": {
+    "_servidor": "Servidor y clave propios de Infobugs. El usuario no puede cambiarlos.",
+    "custom-rendezvous-server": "77.216.203.134",
+    "relay-server": "77.216.203.134",
+    "key": "JxhSWfAQB60SSMCCuMtYVOdPrht67iPVbVV6aAKJCRw=",
+    "api-server": "",
+    "_aprobacion": "both = el tecnico entra con la contrasena permanente del equipo, o el cliente acepta con un clic",
+    "approve-mode": "both",
+    "verification-method": "use-permanent-password",
+    "allow-auto-update": "N",
+    "enable-lan-discovery": "N",
+    "hide-server-settings": "Y",
+    "hide-network-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-websocket-settings": "Y",
+    "hide-help-cards": "Y",
+    "hide-powered-by-me": "Y"
+  },
+  "default-settings": {
+    "lang": "es"
+  }
+}

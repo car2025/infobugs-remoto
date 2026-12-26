@@ -145,7 +145,9 @@ pub fn core_main() -> Option<CoreMainAction> {
     if _is_flutter_invoke_new_connection {
         return core_main_invoke_new_connection(std::env::args()).map(CoreMainAction::StartUi);
     }
-    let click_setup = cfg!(windows) && args.is_empty() && crate::common::is_setup(&arg_exe);
+    let click_setup = cfg!(windows)
+        && args.is_empty()
+        && (crate::common::is_setup(&arg_exe) || infobugs_auto_install());
     if click_setup && !config::is_disable_installation() {
         args.push("--install".to_owned());
         flutter_args.push("--install".to_string());
@@ -926,4 +928,20 @@ fn parse_silent_install_args(args: &[String]) -> (Option<bool>, bool) {
 fn is_quick_support_exe(exe: &str) -> bool {
     let exe = exe.to_lowercase();
     exe.contains("-qs-") || exe.contains("-qs.exe") || exe.contains("_qs.exe")
+}
+
+/// Infobugs: la variante "contrato" abre directamente la pantalla de instalacion
+/// cuando el programa todavia no esta instalado en el equipo.
+#[inline]
+fn infobugs_auto_install() -> bool {
+    #[cfg(windows)]
+    {
+        crate::common::infobugs_variante() == "contrato"
+            && !config::is_disable_installation()
+            && !crate::platform::is_installed()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }

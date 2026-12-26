@@ -2515,7 +2515,42 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+// ---- Infobugs: configuracion incorporada en el programa (ver carpeta infobugs/) ----
+/// Variante elegida al compilar con la variable de entorno INFOBUGS_VARIANTE
+/// ("soporte" por defecto, o "contrato").
+pub fn infobugs_variante() -> &'static str {
+    match option_env!("INFOBUGS_VARIANTE") {
+        Some("contrato") => "contrato",
+        _ => "soporte",
+    }
+}
+
+fn infobugs_config_json() -> &'static str {
+    match infobugs_variante() {
+        "contrato" => include_str!("../infobugs/config_contrato.json"),
+        _ => include_str!("../infobugs/config_soporte.json"),
+    }
+}
+
+/// Aplica la configuracion de Infobugs (nombre, servidor, clave y ajustes) sin firma.
+pub fn load_infobugs_client() {
+    match serde_json::from_str::<HashMap<String, serde_json::Value>>(infobugs_config_json()) {
+        Ok(mut data) => {
+            // Las claves que empiezan con "_" son comentarios para quien edita el archivo.
+            data.retain(|k, _| !k.starts_with('_'));
+            for section in ["default-settings", "override-settings"] {
+                if let Some(serde_json::Value::Object(m)) = data.get_mut(section) {
+                    m.retain(|k, _| !k.starts_with('_'));
+                }
+            }
+            apply_custom_client_data(data);
+        }
+        Err(e) => log::error!("Infobugs: config JSON invalido: {}", e),
+    }
+}
+
 pub fn load_custom_client() {
+    load_infobugs_client();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2627,13 +2662,16 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to dec custom client config");
         return;
     };
-    let Ok(mut data) =
+    let Ok(data) =
         serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
     else {
         log::error!("Failed to parse custom client config");
         return;
     };
+    apply_custom_client_data(data);
+}
 
+fn apply_custom_client_data(mut data: HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {
         if let Some(app_name) = app_name.as_str() {
             *config::APP_NAME.write().unwrap() = app_name.to_owned();

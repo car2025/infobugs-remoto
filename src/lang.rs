@@ -196,6 +196,18 @@ fn resolve_lang(saved_lang: &str, locale: &str, cjk_fallback: bool) -> String {
     }
 }
 
+lazy_static::lazy_static! {
+    static ref INFOBUGS_TEXTOS: std::collections::HashMap<String, String> = {
+        let mut m: std::collections::HashMap<String, String> =
+            serde_json::from_str(include_str!("../infobugs/textos.json")).unwrap_or_else(|e| {
+                hbb_common::log::error!("Infobugs: textos.json invalido: {}", e);
+                Default::default()
+            });
+        m.retain(|k, v| !k.starts_with('_') && !v.is_empty());
+        m
+    };
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn translate(name: String) -> String {
     let locale = sys_locale::get_locale().unwrap_or_default();
@@ -266,6 +278,14 @@ pub fn translate_locale(name: String, locale: &str) -> String {
         _ => en::T.deref(),
     };
     let (name, placeholder_value) = extract_placeholder(&name);
+    // Infobugs: los textos de infobugs/textos.json reemplazan a los originales en todos los idiomas.
+    if let Some(v) = INFOBUGS_TEXTOS.get(&name) {
+        let mut s = v.clone();
+        if let Some(value) = placeholder_value.as_ref() {
+            s = s.replace("{}", value);
+        }
+        return s;
+    }
     let replace = |s: &&str| {
         let mut s = s.to_string();
         if let Some(value) = placeholder_value.as_ref() {

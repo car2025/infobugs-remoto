@@ -1,0 +1,23 @@
+{
+  "_LEEME": "Textos que ve el usuario. A la izquierda va la clave original (NO cambiarla); a la derecha, el texto que quieres mostrar. Para agregar otro texto, busca su clave en src/lang/es.rs (lado izquierdo) y copiala aqui. Las claves que empiezan con _ son comentarios. Despues de guardar, ejecuta la accion 'Compilar Infobugs para Windows'.",
+
+  "Your Desktop": "Soporte remoto Infobugs",
+  "desk_tip": "Dale este ID al técnico de Infobugs para que pueda ayudarte.",
+  "ID": "Tu ID de soporte",
+  "One-time Password": "Clave temporal",
+  "Password": "Clave",
+  "Ready": "Conectado a Infobugs. Listo para recibir ayuda.",
+  "connecting_status": "Conectando con el servidor de Infobugs...",
+  "Request access to your device": "Un técnico de Infobugs quiere conectarse a tu equipo",
+  "Accept": "Permitir",
+  "Dismiss": "Rechazar",
+  "Disconnect": "Terminar la asistencia",
+  "Waiting": "Esperando al técnico...",
+  "Connected": "Técnico conectado",
+  "Disconnected": "Asistencia terminada",
+  "Installation": "Instalación de Infobugs Soporte",
+  "Accept and Install": "Instalar Infobugs",
+  "Installation Successful!": "Infobugs quedó instalado. Ya podemos ayudarte cuando lo necesites.",
+  "agreement_tip": "Al instalar aceptas el acuerdo de licencia. Si tienes dudas, llama a Infobugs.",
+  "Run without install": "Usar sin instalar"
+}
