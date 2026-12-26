@@ -1,0 +1,92 @@
+name: Temporal AppImage
+on:
+  push:
+    branches: [claude/project-thread-0lml12]
+    paths: ['.github/workflows/tmp.yml']
+permissions:
+  contents: write
+  actions: read
+
+env:
+  RUST_VERSION: "1.75.0"
+  RUST_SHA256: "473978b6f8ff216389f9e89315211c6b683cf95a966196e7914b46e8cf0d74f6"
+  FLUTTER_VERSION: "3.24.5"
+  FLUTTER_SHA256: "a7c82f551a9eae018e078f6bb186171e5a77920d35a3d75a61d9a593d0a9e4ae"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  # Las compilaciones de otras ramas se publican aparte, como prueba.
+  ETIQUETA: ${{ github.ref_name == 'infobugs' && 'ultima-linux' || 'linux-prueba' }}
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: infobugs-linux-deb
+          path: ./salida
+          run-id: 52009709660
+          github-token: ${{ github.token }}
+
+      - name: Build appimage package
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y libarchive-tools libfuse2
+          sudo pip3 install "setuptools_scm<10"
+          sudo pip3 install git+https://github.com/rustdesk-org/appimage-builder.git@4ea36c95c6f3e29ff3c35807c1651ba353302f21
+          cp salida/Infobugs-Soporte.deb appimage/infobugs.deb
+          cd appimage
+          # Misma receta de RustDesk, con el nombre de Infobugs.
+          sed 's/rustdesk/infobugs/g; s/update-information: guess/update-information: None/' AppImageBuilder-x86_64.yml > infobugs.yml
+          ./build-apprun.sh x86_64
+          sudo appimage-builder --skip-tests --recipe ./infobugs.yml
+          cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-x86_64
+          ls -l *.AppImage
+          mkdir -p ../SalidaInfobugs
+          # appimage-builder corre con sudo y deja los archivos a nombre de root.
+          sudo install -m 755 -o "$(id -u)" infobugs-*.AppImage ../SalidaInfobugs/Infobugs-Soporte.AppImage
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: infobugs-linux-appimage
+          path: ./SalidaInfobugs
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar version
+    needs: [appimage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: infobugs-linux-*
+          merge-multiple: true
+          path: ./salida
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: infobugs-linux-deb
+          path: ./salida
+          run-id: 52009709660
+          github-token: ${{ github.token }}
+      - name: Borrar la publicacion anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete "$ETIQUETA" --repo "${{ github.repository }}" --yes --cleanup-tag || true
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ env.ETIQUETA }}
+          target_commitish: ${{ github.sha }}
+          name: Infobugs para Linux (${{ env.ETIQUETA == 'ultima-linux' && 'ultima compilacion' || 'prueba' }})
+          prerelease: true
+          files: ./salida/*
+
+  probar:
+    needs: [publicar]
+    uses: ./.github/workflows/infobugs-linux-probar.yml

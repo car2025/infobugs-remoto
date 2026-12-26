@@ -161,7 +161,8 @@ jobs:
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-x86_64
           ls -l *.AppImage
           mkdir -p ../SalidaInfobugs
-          mv infobugs-*.AppImage ../SalidaInfobugs/Infobugs-Soporte.AppImage
+          # appimage-builder corre con sudo y deja los archivos a nombre de root.
+          sudo install -m 755 -o "$(id -u)" infobugs-*.AppImage ../SalidaInfobugs/Infobugs-Soporte.AppImage
 
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
