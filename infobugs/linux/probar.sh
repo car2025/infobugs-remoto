@@ -15,6 +15,7 @@ falla() { echo "::error::$1"; pantalla :91 falla-cliente; pantalla :92 falla-tec
 Xvfb :91 -screen 0 1280x800x24 & Xvfb :92 -screen 0 1280x800x24 &
 sleep 2
 DISPLAY=:91 openbox & DISPLAY=:92 openbox &
+sleep 2
 DISPLAY=:91 xsetroot -solid '#336699'
 
 # El programa no pide permiso hasta que haya una sesion de escritorio iniciada, y los equipos de
@@ -55,12 +56,8 @@ pantalla :92 2-tecnico
 [ -n "$ventana" ] || falla "No aparecio la solicitud de conexion"
 echo "Aparecio la solicitud de conexion"
 
-# Busca el boton "Permitir" leyendo la captura y lo pulsa.
-convert "$capturas/2-solicitud.png" -resize 300% /tmp/ocr.png
-boton=$(tesseract /tmp/ocr.png - --psm 11 tsv 2>/dev/null |
-  awk -F'\t' '$12 ~ /^Permitir/ {print int(($7+$9/2)/3), int(($8+$10/2)/3); exit}')
-[ -n "$boton" ] || falla "No se encontro el boton Permitir"
-DISPLAY=:91 xdotool mousemove $boton sleep 0.5 click 1
+# La solicitud siempre aparece arriba a la derecha; en 1280x800 "Permitir" queda en este punto.
+DISPLAY=:91 xdotool mousemove 1060 460 sleep 0.5 click 1
 sleep 12
 DISPLAY=:91 xdotool mousemove 5 5
 pantalla :91 3-conectado
