@@ -1003,6 +1003,10 @@ pub mod client {
     // 2) Start helper process (direct or logon) with shmem argument.
     // 3) Keep STARTING=true until IPC ping/pong marks RUNNING, or timeout watchdog resets it.
     pub(crate) fn start_portable_service(para: StartPara) -> ResultType<()> {
+        if crate::common::infobugs_es_tienda() {
+            // Lo ve el tecnico cuando pide elevacion.
+            bail!("La version de Microsoft Store no permite el control como administrador. Pide al cliente que acepte el aviso de Windows en su equipo.");
+        }
         log::info!("start portable service");
         let launch_token = {
             // Keep lock guards in explicit short scopes to make it obvious

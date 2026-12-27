@@ -1,0 +1,192 @@
+# Compila la version de Infobugs Soporte para Microsoft Store y arma un paquete MSIX de prueba.
+# No publica nada: el paquete queda como artefacto de la ejecucion.
+# Los pasos de compilacion son los mismos de infobugs-windows.yml, sin el instalador portable.
+name: Infobugs para Microsoft Store (prueba)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-jp73o3"]
+    paths:
+      - "infobugs/**"
+      - "src/**"
+      - "libs/**"
+      - "flutter/**"
+      - ".github/workflows/infobugs-store.yml"
+
+permissions:
+  contents: read
+
+env:
+  SCITER_RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+
+jobs:
+  # Si el codigo del programa no cambio, reutiliza la compilacion anterior (tarda mas de una hora).
+  preparar:
+    runs-on: windows-2022
+    outputs:
+      clave: ${{ steps.clave.outputs.clave }}
+      listo: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - id: clave
+        shell: bash
+        run: echo "clave=infobugs-tienda-${{ hashFiles('src/**', 'libs/**', 'flutter/**', 'res/**', 'infobugs/*.json', 'build.py', 'build.rs', 'Cargo.toml', 'Cargo.lock', 'vcpkg.json', '.github/patches/**') }}" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ./programa
+          key: ${{ steps.clave.outputs.clave }}
+          lookup-only: true
+
+  generate-bridge:
+    needs: [preparar]
+    if: needs.preparar.outputs.listo != 'true'
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  compilar:
+    needs: [preparar, generate-bridge]
+    runs-on: windows-2022
+    env:
+      INFOBUGS_VARIANTE: tienda
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Install LLVM and Clang
+        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Install flutter
+        # Instalacion manual: la accion subosito falla en windows-2022 porque falta "unzip".
+        shell: pwsh
+        run: |
+          $dest = "C:/hostedtoolcache/windows/flutter"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_${env:FLUTTER_VERSION}-stable.zip"
+          Invoke-WebRequest -Uri $url -OutFile flutter.zip
+          tar -xf flutter.zip -C $dest
+          Rename-Item "$dest/flutter" "stable-${env:FLUTTER_VERSION}-x64"
+          Remove-Item flutter.zip
+          $root = "$dest/stable-${env:FLUTTER_VERSION}-x64"
+          git config --global --add safe.directory '*'
+          "$root/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "FLUTTER_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & "$root/bin/flutter.bat" --version
+
+      - name: Replace engine with rustdesk custom flutter engine
+        run: |
+          flutter doctor -v
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Patch flutter
+        shell: bash
+        run: |
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
+          cd $(dirname $(dirname $(which flutter)))
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Get Flutter packages (lockfile enforced)
+        working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.SCITER_RUST_VERSION }}
+          targets: x86_64-pc-windows-msvc
+          components: "rustfmt"
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
+        shell: bash
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --triplet x64-windows-static --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do echo "$_1:"; cat "$_1"; done
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          mv ./flutter/build/windows/x64/runner/Release ./programa
+
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ./programa
+          key: ${{ needs.preparar.outputs.clave }}
+
+  empaquetar:
+    needs: [preparar, compilar]
+    if: ${{ !cancelled() && needs.preparar.result == 'success' && (needs.compilar.result == 'success' || needs.preparar.outputs.listo == 'true') }}
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ./programa
+          key: ${{ needs.preparar.outputs.clave }}
+          fail-on-cache-miss: true
+      - name: Armar el paquete
+        shell: powershell
+        run: ./infobugs/tienda/empaquetar.ps1 -Programa ./programa -Salida ./salida -Version 1.5.5.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: infobugs-tienda
+          path: ./salida
+          if-no-files-found: error
+      - name: Instalar y abrir
+        shell: powershell
+        run: ./infobugs/tienda/probar.ps1 -Carpeta ./salida -Resultados ./resultados
+      - name: Kit de certificacion de Microsoft
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: powershell
+        run: |
+          Get-AppxPackage Infobugs.Soporte.Prueba | Remove-AppxPackage
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          $msix = (Resolve-Path ./salida/Infobugs-Soporte-prueba.msix).Path
+          New-Item -ItemType Directory -Force ./resultados | Out-Null
+          & $kit reset
+          & $kit test -appxpackagepath $msix -reportoutputpath "$pwd\resultados\certificacion.xml"
+          [xml] $informe = Get-Content ./resultados/certificacion.xml
+          Write-Host "Resultado general: $($informe.REPORT.OVERALL_RESULT)"
+          $informe.SelectNodes('//TEST') | ForEach-Object { Write-Host "$($_.SelectSingleNode('RESULT').InnerText.Trim()) - $($_.NAME) (opcional: $($_.OPTIONAL))" }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: resultados-tienda
+          path: ./resultados

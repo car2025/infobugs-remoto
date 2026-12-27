@@ -1779,7 +1779,7 @@ fn cm_inner_send(id: i32, data: Data) {
 
 pub fn can_elevate() -> bool {
     #[cfg(windows)]
-    return !crate::platform::is_installed();
+    return !crate::platform::is_installed() && !crate::common::infobugs_es_tienda();
     #[cfg(not(windows))]
     return false;
 }
