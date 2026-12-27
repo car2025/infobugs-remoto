@@ -182,6 +182,9 @@ jobs:
           New-Item -ItemType Directory -Force ./resultados | Out-Null
           & $kit reset
           & $kit test -appxpackagepath $msix -reportoutputpath "$pwd\resultados\certificacion.xml"
+          [xml] $informe = Get-Content ./resultados/certificacion.xml
+          Write-Host "Resultado general: $($informe.REPORT.OVERALL_RESULT)"
+          $informe.SelectNodes('//TEST') | ForEach-Object { Write-Host "$($_.SelectSingleNode('RESULT').InnerText.Trim()) - $($_.NAME) (opcional: $($_.OPTIONAL))" }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() }}
         with:

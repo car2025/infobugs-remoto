@@ -25,6 +25,7 @@ $procesos = Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -li
 $procesos | Format-List ProcessId, ExecutablePath, CommandLine
 Get-ChildItem "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)\LocalCache" -Recurse -Filter *.log |
   ForEach-Object { Copy-Item $_.FullName "$Resultados\$($_.Directory.Name)-$($_.Name)" }
+Get-ChildItem $Resultados -Filter *.log | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName | Write-Host }
 if (-not $procesos) { throw 'La app se cerro sola despues de abrirla' }
 if (-not (Get-Process -Id $procesos.ProcessId | Where-Object MainWindowTitle)) { throw 'La app no mostro ninguna ventana' }
 $procesos | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
