@@ -12,6 +12,8 @@
     "api-server": "",
     "_aprobacion": "click = el cliente debe pulsar Aceptar en cada conexion (no se usa contrasena)",
     "approve-mode": "click",
+    "_privacidad": "N = no enviar al servidor el nombre del equipo, el usuario de Windows ni los datos del procesador",
+    "register-device": "N",
     "allow-auto-update": "N",
     "enable-lan-discovery": "N",
     "hide-server-settings": "Y",
